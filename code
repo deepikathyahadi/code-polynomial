@@ -1,0 +1,115 @@
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+
+public class PolynomialSolver {
+
+    public static void main(String[] args) {
+        try {
+            FileReader reader = new FileReader("input.json");
+            JSONTokener tokener = new JSONTokener(reader);
+            JSONObject input = new JSONObject(tokener);
+            reader.close();
+            JSONArray testCases = input.getJSONArray("test_cases");
+            JSONArray results = new JSONArray();
+
+            for (int i = 0; i < testCases.length(); i++) {
+                JSONObject testCase = testCases.getJSONObject(i);
+                JSONObject result = processTestCase(testCase);
+                results.put(result);
+            }
+            JSONObject output = new JSONObject();
+            output.put("results", results);
+
+            FileWriter writer = new FileWriter("output.json");
+            writer.write(output.toString(2)); 
+            writer.close();
+
+            System.out.println("Processing completed. Results saved to output.json");
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static JSONObject processTestCase(JSONObject testCase) {
+        JSONObject result = new JSONObject();
+        
+        try {
+            JSONArray rootsArray = testCase.getJSONArray("roots");
+            List<Double> roots = new ArrayList<>();
+            
+            for (int i = 0; i < rootsArray.length(); i++) {
+                roots.add(rootsArray.getDouble(i));
+            }
+            
+            double[] coefficients = calculateCoefficients(roots);
+            double constantTerm = coefficients[coefficients.length - 1];
+            if (testCase.has("encoded_y_values")) {
+                JSONArray encodedYValues = testCase.getJSONArray("encoded_y_values");
+                List<Double> decodedYValues = new ArrayList<>();
+                
+                for (int i = 0; i < encodedYValues.length(); i++) {
+                    String encoded = encodedYValues.getString(i);
+                    double decoded = decodeYValue(encoded);
+                    decodedYValues.add(decoded);
+                }
+                
+                result.put("decoded_y_values", decodedYValues);
+            }
+            
+
+            result.put("coefficients", coefficients);
+            result.put("constant_term", constantTerm);
+            result.put("id", testCase.getInt("id"));
+            
+        } catch (Exception e) {
+            result.put("error", e.getMessage());
+        }
+        
+        return result;
+    }
+
+    private static double[] calculateCoefficients(List<Double> roots) {
+        double[] coefficients = new double[roots.size() + 1];
+        coefficients[0] = 1; // coefficient for x^n
+        
+        for (double root : roots) {
+            double[] newCoefficients = new double[coefficients.length];
+                        for (int i = 0; i < coefficients.length - 1; i++) {
+                newCoefficients[i] += coefficients[i];
+            }
+            
+            for (int i = 1; i < coefficients.length; i++) {
+                newCoefficients[i] += coefficients[i-1] * (-root);
+            }
+            
+            coefficients = newCoefficients;
+        }
+        
+        return coefficients;
+    }
+
+    private static double decodeYValue(String encoded) {
+        try {
+            if (encoded.startsWith("0x") || encoded.startsWith("0X")) {
+    
+                return new BigInteger(encoded.substring(2), 16).doubleValue();
+            } else if (encoded.startsWith("0b") || encoded.startsWith("0B")) {
+                
+                return new BigInteger(encoded.substring(2), 2).doubleValue();
+            } else if (encoded.startsWith("0") && encoded.length() > 1) {
+                return new BigInteger(encoded.substring(1), 8).doubleValue();
+            } else {
+                return Double.parseDouble(encoded);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to decode Y value: " + encoded, e);
+        }
+    }
+}
